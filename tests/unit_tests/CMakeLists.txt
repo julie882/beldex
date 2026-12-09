@@ -86,6 +86,11 @@ add_executable(unit_tests
   token_proofs.cpp
   token_output_index.cpp
   token_pool.cpp
+  token_cold_import.cpp
+  token_display_info.cpp
+  token_list_paging.cpp
+  token_owner_index.cpp
+  token_pruned_hash.cpp
   token_cold_sign.cpp
   token_proof_binding.cpp
   token_collateral_lock.cpp
