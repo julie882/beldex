@@ -8619,6 +8619,46 @@ bool wallet2::parse_unsigned_tx_from_str(std::string_view s, unsigned_tx_set &ex
   return true;
 }
 //----------------------------------------------------------------------------------------------------
+// tx_destination_entry::is_change is not serialized, so construction data that
+// came from a file (cold signing, multisig) has lost it. Rebuilding the tx
+// without it would lock the token change of a locked transfer, and for multisig
+// would produce a different tx than the one already partially signed.
+//
+// The token change of token T is what splitted_dsts holds of T beyond the
+// user's own destinations (dests), paid to the change address. If the user also
+// sent that exact amount to the change address the two entries are identical,
+// so it does not matter which one is marked.
+static void mark_token_change(wallet::tx_construction_data& sd, const cryptonote::account_public_address& change_addr)
+{
+  std::unordered_map<crypto::token_id, uint64_t> splitted, requested;
+  for (auto& d : sd.splitted_dsts)
+  {
+    d.is_change = false;
+    if (d.token_id != crypto::null_tid)
+      splitted[d.token_id] += d.amount;
+  }
+  for (const auto& d : sd.dests)
+    if (d.token_id != crypto::null_tid)
+      requested[d.token_id] += d.amount;
+
+  for (const auto& [token_id, total] : splitted)
+  {
+    const uint64_t asked = requested[token_id];
+    if (total <= asked)
+      continue;
+    const uint64_t change = total - asked;
+    // the wallet appends change after the destinations, so search from the back
+    for (auto it = sd.splitted_dsts.rbegin(); it != sd.splitted_dsts.rend(); ++it)
+    {
+      if (it->token_id == token_id && it->amount == change && it->addr == change_addr)
+      {
+        it->is_change = true;
+        break;
+      }
+    }
+  }
+}
+//----------------------------------------------------------------------------------------------------
 bool wallet2::sign_tx(const fs::path& unsigned_filename, const fs::path& signed_filename, std::vector<wallet2::pending_tx>& txs, std::function<bool(const unsigned_tx_set&)> accept_func, bool export_raw)
 {
   unsigned_tx_set exported_txs;
@@ -8662,6 +8702,7 @@ bool wallet2::sign_tx(unsigned_tx_set &exported_txs, std::vector<wallet2::pendin
     tx_params.nettype = m_nettype;
     tx_params.hf_version = sd.hf_version;
     tx_params.tx_type    = sd.tx_type;
+    mark_token_change(sd, get_subaddress({sd.subaddr_account, 0}));
     bool r = cryptonote::construct_tx_and_get_tx_key(m_account.get_keys(), m_subaddresses, sd.sources, sd.splitted_dsts, sd.change_dts, sd.extra, ptx.tx, sd.unlock_time, tx_key, additional_tx_keys, rct_config, m_multisig ? &msout : NULL, tx_params);
     THROW_WALLET_EXCEPTION_IF(!r, error::tx_not_constructed, sd.sources, sd.splitted_dsts, sd.unlock_time, m_nettype);
     // we don't test tx size, because we don't know the current limit, due to not having a blockchain,
@@ -9193,6 +9234,7 @@ bool wallet2::sign_multisig_tx(multisig_tx_set &exported_txs, std::vector<crypto
     tx_params.hf_version      = sd.hf_version;
     tx_params.tx_type         = sd.tx_type;
     rct::RCTConfig rct_config = sd.rct_config;
+    mark_token_change(sd, get_subaddress({sd.subaddr_account, 0}));
     bool r = cryptonote::construct_tx_with_tx_key(m_account.get_keys(), m_subaddresses, sources, sd.splitted_dsts, ptx.change_dts, sd.extra, tx, sd.unlock_time, ptx.tx_key, ptx.additional_tx_keys, rct_config, &msout, false /*shuffle_outs*/, tx_params);
     THROW_WALLET_EXCEPTION_IF(!r, error::tx_not_constructed, sd.sources, sd.splitted_dsts, sd.unlock_time, m_nettype);
 
@@ -11964,6 +12006,7 @@ void wallet2::transfer_selected_rct(std::vector<cryptonote::tx_destination_entry
     token_change_dts.is_subaddress = change_is_subaddress;
     token_change_dts.amount = change_amount;
     token_change_dts.token_id = token_id;
+    token_change_dts.is_change = true;
     splitted_dsts.push_back(token_change_dts);
     LOG_PRINT_L2("Adding token change output for token " << token_id << ": " << print_money(change_amount));
   }

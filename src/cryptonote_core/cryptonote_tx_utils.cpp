@@ -1032,6 +1032,10 @@ namespace cryptonote
           found_change_already = true;
           tx.output_unlock_times.push_back(0); // 0 unlock time for change
         }
+        else if (dst_entr.is_change && dst_entr.is_zyphora())
+        {
+          tx.output_unlock_times.push_back(0); // token change is change too: never locked
+        }
         else
         {
           tx.output_unlock_times.push_back(dst_entr.unlock_time ? dst_entr.unlock_time : unlock_time);

@@ -6187,7 +6187,7 @@ bool simple_wallet::confirm_and_send_tx(std::vector<cryptonote::address_parse_in
       if (lock_time_in_blocks > 0)
       {
         double days = lock_time_in_blocks / (double) BLOCKS_PER_DAY;
-        prompt << boost::format(tr(".\nThis transaction (including %s change) will unlock on block %llu, in approximately %s days (assuming 2 minutes per block)")) % cryptonote::print_money(change) % ((unsigned long long)unlock_block) % days;
+        prompt << boost::format(tr(".\nThe amount sent will unlock on block %llu, in approximately %s days (assuming 2 minutes per block). Your change is not locked")) % ((unsigned long long)unlock_block) % days;
       }
 
       if (!process_ring_members(ptx_vector, prompt, m_wallet->print_ring_members()))

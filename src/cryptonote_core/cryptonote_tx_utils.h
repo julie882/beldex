@@ -187,6 +187,11 @@ namespace cryptonote
     // Privacy token (HF22+). null_pkey = native BDX output (txout_to_key).
     crypto::token_id token_id = crypto::null_tid;
     uint64_t unlock_time = 0;
+    // Set by the wallet on a token change output, so that a locked transfer does
+    // not lock the sender's own token change (the BDX change is recognised via
+    // change_addr instead). Not serialized: the wallet re-derives it when it
+    // loads construction data, see wallet2's mark_token_change.
+    bool is_change = false;
 
     tx_destination_entry() : amount(0), addr{}, is_subaddress(false), is_integrated(false) { }
     tx_destination_entry(uint64_t a, const account_public_address &ad, bool is_subaddress) : amount(a), addr(ad), is_subaddress(is_subaddress), is_integrated(false) { }
