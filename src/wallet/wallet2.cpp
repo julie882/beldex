@@ -49,6 +49,7 @@
 #include "cryptonote_core/tx_sanity_check.h"
 #include "wallet/wallet_errors.h"
 #include "wallet2.h"
+#include "reserve_proof_validation.h"
 #include "cryptonote_basic/cryptonote_format_utils.h"
 #include "rpc/core_rpc_server_commands_defs.h"
 #include "cryptonote_basic/cryptonote_basic_impl.h"
@@ -16267,8 +16268,17 @@ bool wallet2::check_reserve_proof(const cryptonote::account_public_address &addr
   prefix_data.append(message);
 
   prefix_data += tools::view_guts(address);
+  // BELDEXAC-1198: a key image outside the prime-order subgroup (a real one with
+  // a small-order/torsion point added) still passes check_key_image_signature
+  // but was never recorded on chain, so the daemon reports it unspent. Listing a
+  // spent output under such tainted key images -- or simply twice -- inflates the
+  // proven-unspent total. Reject non-subgroup key images and repeated outputs
+  // before trusting any spent-status lookup.
+  reserve_proof_validator validator;
   for (const auto& proof : proofs)
   {
+    if (!validator.accept(proof.txid, proof.index_in_tx, proof.key_image))
+      return false;
     prefix_data += tools::view_guts(proof.key_image);
     txids_hex.push_back(tools::type_to_hex(proof.txid));
   }
